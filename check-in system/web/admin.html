@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Kiosk Admin</title>
+<style>
+  :root { --green: #4a7c59; --green-dark: #3d6849; --green-soft: #e3ecdf; --bg: #efede4; --card: #fdfbf4; --border: #e2ded1; --text: #1f2d24; --muted: #5b6b60; --red: #b3261e; --red-soft: #f8dcd8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); font-family: 'Avenir Next', system-ui, -apple-system, sans-serif; color: var(--text); }
+  button, input, select { font: inherit; }
+  .hidden { display: none !important; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 36px 24px; }
+  .card { background: var(--card); border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.06); padding: 28px; margin-bottom: 18px; }
+  h1 { margin: 0 0 6px; font-size: 22px; color: #2f5d3f; }
+  h2 { margin: 0 0 14px; font-size: 17px; color: #2f5d3f; }
+  p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .center { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  .narrow { width: min(460px, 92vw); }
+  .sites { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sites button { background: #fff; border: 1.5px solid var(--border); border-radius: 12px; padding: 14px; font-weight: 700; cursor: pointer; }
+  .sites button.active { border-color: var(--green); background: var(--green-soft); color: var(--green-dark); }
+  label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 13px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; margin-bottom: 14px; }
+  .btn { background: var(--green); color: #fff; border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 700; cursor: pointer; }
+  .btn:hover { background: var(--green-dark); }
+  .btn.secondary { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
+  .btn.danger { background: var(--red); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .msg { margin-top: 12px; padding: 11px 14px; border-radius: 10px; font-size: 13px; background: var(--red-soft); color: var(--red); }
+  .msg.ok { background: var(--green-soft); color: var(--green-dark); }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .table-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; background: #fff; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--card); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .muted { color: var(--muted); font-weight: 400; }
+</style>
+</head>
+<body>
+
+<div id="login" class="center hidden">
+  <form class="card narrow" id="loginForm">
+    <h1>Kiosk Admin</h1>
+    <p>Enter the admin password to open settings.</p>
+    <input type="password" id="pin" placeholder="Admin password" autofocus>
+    <div class="row"><button class="btn" type="submit">Unlock</button><a class="btn secondary" href="/unlock" id="backLogin" style="text-decoration:none">Back</a></div>
+    <div id="loginMsg" class="msg hidden"></div>
+  </form>
+</div>
+
+<div id="panel" class="wrap hidden">
+  <div class="top">
+    <h1>Kiosk Admin</h1>
+    <div class="row">
+      <a class="btn secondary" href="/label-editor" style="text-decoration:none">Label editor</a>
+      <button class="btn secondary" id="logout">Lock</button>
+      <a class="btn" href="/unlock" style="text-decoration:none">Back to site selection</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Choose your site</h2>
+    <p>Select this kiosk location. Assets checked in here go to this site's stockroom and location in ServiceNow.</p>
+    <div class="sites" id="sites"></div>
+  </div>
+
+  <div class="card">
+    <h2>Label printer</h2>
+    <p>DYMO printer used for return labels at this site. Requires DYMO Connect (its Web Service starts automatically).</p>
+    <label>Printer <span class="muted" id="printerState"></span></label>
+    <select id="printer" style="width:100%;padding:11px 13px;border:1.5px solid var(--border);border-radius:10px;background:#fff;margin-bottom:14px"></select>
+    <div class="row">
+      <button class="btn" type="button" id="savePrinter">Save</button>
+      <button class="btn secondary" type="button" id="testPrint">Print test label</button>
+      <button class="btn secondary" type="button" id="refreshPrinters">Refresh</button>
+    </div>
+    <div id="printerMsg" class="msg hidden"></div>
+  </div>
+
+  <form class="card" id="snowForm">
+    <h2>ServiceNow service account</h2>
+    <p>Same account the Apps Script used (SNOW_USERNAME / SNOW_PASSWORD). Stored in the macOS Keychain on this Mac.</p>
+    <label>Instance</label>
+    <input type="text" id="instance" placeholder="https://zoox.service-now.com">
+    <div class="grid2">
+      <div><label>Username</label><input type="text" id="username" autocomplete="off"></div>
+      <div><label>Password <span class="muted" id="pwState"></span></label><input type="password" id="password" placeholder="Leave blank to keep current" autocomplete="new-password"></div>
+    </div>
+    <div class="row">
+      <button class="btn" type="submit">Save</button>
+      <button class="btn secondary" type="button" id="test">Test connection</button>
+      <button class="btn danger" type="button" id="clear">Remove credentials</button>
+    </div>
+    <div id="snowMsg" class="msg hidden"></div>
+  </form>
+
+  <div class="card">
+    <div class="top" style="margin-bottom:12px">
+      <h2 style="margin:0">Audit log</h2>
+      <button class="btn secondary" id="export">Export CSV to Downloads</button>
+    </div>
+    <div class="table-wrap"><table><thead id="auditHead"></thead><tbody id="auditBody"></tbody></table></div>
+    <div id="auditMsg" class="msg ok hidden"></div>
+  </div>
+
+  <div class="card">
+    <h2>Passwords</h2>
+    <p>The kiosk PIN unlocks the scanner and site selection. The admin password opens these settings. They must be different. Run ./build.sh after changing them so new installs get the same passwords.</p>
+    <div class="grid2">
+      <form id="pinForm">
+        <label>Change kiosk PIN</label>
+        <input type="password" id="curPin" placeholder="Current kiosk PIN" autocomplete="off">
+        <input type="password" id="newPin" placeholder="New kiosk PIN (4+ characters)" autocomplete="new-password">
+        <input type="password" id="newPin2" placeholder="Confirm new kiosk PIN" autocomplete="new-password">
+        <button class="btn" type="submit">Update kiosk PIN</button>
+        <div id="pinMsg" class="msg hidden"></div>
+      </form>
+      <form id="adminPinForm">
+        <label>Change admin password</label>
+        <input type="password" id="curAdminPin" placeholder="Current admin password" autocomplete="off">
+        <input type="password" id="newAdminPin" placeholder="New admin password (8+ characters)" autocomplete="new-password">
+        <input type="password" id="newAdminPin2" placeholder="Confirm new admin password" autocomplete="new-password">
+        <button class="btn" type="submit">Update admin password</button>
+        <div id="adminPinMsg" class="msg hidden"></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function msg(el, text, ok) {
+  el.textContent = text;
+  el.classList.toggle('ok', !!ok);
+  el.classList.remove('hidden');
+}
+
+async function loadSettings() {
+  const s = await api('/api/admin/settings');
+  $('sites').innerHTML = s.sites.map(x => `<button type="button" data-key="${x.key}" class="${x.key === s.site ? 'active' : ''}">${esc(x.name)}</button>`).join('');
+  $('instance').value = s.instance;
+  $('username').value = s.username;
+  $('pwState').textContent = s.has_password ? '— saved' : '— not set';
+}
+
+async function loadPrinters() {
+  $('printerState').textContent = '— looking for DYMO printers…';
+  const p = await api('/api/admin/printers');
+  const opts = [['', 'Automatic' + (p.resolved ? ' (' + p.resolved + ')' : '')], ...p.printers.map(n => [n, n]), ['__none__', 'Don\'t print labels']];
+  if (p.selected && p.selected !== '__none__' && !p.printers.includes(p.selected)) opts.splice(1, 0, [p.selected, p.selected + ' (not found)']);
+  $('printer').innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  $('printer').value = p.selected;
+  $('printerState').textContent = p.running ? `— ${p.printers.length} found` : '— DYMO Web Service not running (is DYMO Connect installed?)';
+}
+
+$('savePrinter').onclick = async () => {
+  try { const r = await api('/api/admin/printer', { printer: $('printer').value }); await loadPrinters(); msg($('printerMsg'), 'Saved. Using: ' + (r.resolved || 'no printer'), true); }
+  catch (err) { msg($('printerMsg'), err.message); }
+};
+
+$('testPrint').onclick = async () => {
+  msg($('printerMsg'), 'Printing…', true);
+  try { const r = await api('/api/admin/test-print', {}); msg($('printerMsg'), 'Test label sent to ' + r.printer, true); }
+  catch (err) { msg($('printerMsg'), err.message); }
+};
+
+$('refreshPrinters').onclick = loadPrinters;
+
+async function loadAudit() {
+  const { columns, rows } = await api('/api/admin/audit');
+  $('auditHead').innerHTML = '<tr>' + columns.map(c => `<th>${esc(c[1])}</th>`).join('') + '</tr>';
+  $('auditBody').innerHTML = rows.map(r => '<tr>' + columns.map(c => `<td>${esc(r[c[0]])}</td>`).join('') + '</tr>').join('')
+    || `<tr><td colspan="${columns.length}" class="muted">No check-ins yet.</td></tr>`;
+}
+
+async function showPanel() {
+  $('login').classList.add('hidden');
+  $('panel').classList.remove('hidden');
+  await loadSettings();
+  loadAudit();
+  loadPrinters();
+}
+
+$('sites').onclick = async e => {
+  const key = e.target.dataset.key;
+  if (!key) return;
+  await api('/api/choose-site', { site: key });
+  try { localStorage.removeItem('kioskSite'); } catch (err) {}
+  window.location = '/';
+};
+
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/api/admin/login', { pin: $('pin').value }); showPanel(); }
+  catch (err) { msg($('loginMsg'), err.message); }
+};
+
+$('logout').onclick = async () => { await api('/api/admin/logout', {}); window.location = '/lock?full=1'; };
+
+$('snowForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/settings', { instance: $('instance').value, username: $('username').value, password: $('password').value });
+    $('password').value = '';
+    await loadSettings();
+    msg($('snowMsg'), 'Saved.', true);
+  } catch (err) { msg($('snowMsg'), err.message); }
+};
+
+$('test').onclick = async () => {
+  msg($('snowMsg'), 'Testing…', true);
+  try { await api('/api/admin/test', {}); msg($('snowMsg'), 'Connected to ServiceNow.', true); }
+  catch (err) { msg($('snowMsg'), err.message); }
+};
+
+$('clear').onclick = async () => {
+  if (!confirm('Remove the saved ServiceNow username and password?')) return;
+  await api('/api/admin/settings', { clear_credentials: true });
+  await loadSettings();
+  msg($('snowMsg'), 'Credentials removed.', true);
+};
+
+$('export').onclick = async () => {
+  const { path } = await api('/api/admin/audit/export', {});
+  msg($('auditMsg'), 'Saved to ' + path, true);
+};
+
+$('pinForm').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('newPin').value) return msg($('pinMsg'), 'Enter a new kiosk PIN.');
+  if ($('newPin').value !== $('newPin2').value) return msg($('pinMsg'), 'New kiosk PINs do not match.');
+  try {
+    await api('/api/admin/settings', { current_pin: $('curPin').value, pin: $('newPin').value });
+    $('pinForm').reset();
+    msg($('pinMsg'), 'Kiosk PIN updated. Run ./build.sh so new installs use it.', true);
+  } catch (err) { msg($('pinMsg'), err.message); }
+};
+
+$('adminPinForm').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('newAdminPin').value) return msg($('adminPinMsg'), 'Enter a new admin password.');
+  if ($('newAdminPin').value !== $('newAdminPin2').value) return msg($('adminPinMsg'), 'New admin passwords do not match.');
+  try {
+    await api('/api/admin/settings', { current_admin_pin: $('curAdminPin').value, admin_pin: $('newAdminPin').value });
+    $('adminPinForm').reset();
+    msg($('adminPinMsg'), 'Admin password updated. Run ./build.sh so new installs use it.', true);
+  } catch (err) { msg($('adminPinMsg'), err.message); }
+};
+
+api('/api/admin/session').then(s => s.admin ? showPanel() : $('login').classList.remove('hidden'));
+</script>
+</body>
+</html>

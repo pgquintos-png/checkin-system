@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --terra-green: #4a7c59;
+      --terra-green-dark: #3d6849;
+      --terra-green-soft: #e3ecdf;
+      --bg: #edeadf;
+      --surface: #fbf9f1;
+      --surface-raised: #fffdf6;
+      --surface-alt: #f3f0e4;
+      --border: #ddd7c4;
+      --text: #2d332c;
+      --muted: #6f7565;
+      --amber: #8a6d3b;
+      --amber-soft: #f3ead7;
+      --danger: #b3402f;
+      --danger-soft: #f6ded6;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: 'Nunito Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, select, input { font-family: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+    .app {
+      display: flex; height: 100vh; height: 100dvh; align-items: stretch;
+    }
+    .col { padding: 20px; overflow-y: auto; }
+    .col-canvas {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      gap: 16px; background: var(--bg);
+    }
+    .col-side {
+      width: 380px; flex: none; background: var(--surface);
+      border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 18px;
+    }
+    h1 { font-size: 17px; font-weight: 800; margin: 0; }
+    h2 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-raised); color: var(--text);
+      border-radius: 9px; padding: 8px 14px; font-weight: 700; font-size: 13px;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary { background: var(--terra-green); border-color: var(--terra-green-dark); color: #f4f6ef; }
+    .btn-primary:hover { background: var(--terra-green-dark); }
+    .btn-danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+    canvas {
+      background: #fff; border: 1px solid var(--border); border-radius: 4px;
+      box-shadow: 0 4px 14px rgba(45,51,44,.1); cursor: default;
+    }
+    .status { font-size: 13px; font-weight: 600; min-height: 18px; }
+    .status.ok { color: var(--terra-green-dark); }
+    .status.err { color: var(--danger); }
+    .element-list { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .element-row {
+      display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px;
+      font-size: 13px; font-weight: 700; border: 1px solid transparent;
+    }
+    .element-row.selected { background: var(--terra-green-soft); border-color: var(--terra-green); }
+    .element-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .field-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field-row label { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .field-row input[type=text], .field-row input[type=number], .field-row select {
+      border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 13px; background: var(--surface-raised);
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .checkbox-row { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+    .run-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .run-row select, .run-row input { flex: 1; min-width: 0; }
+    .no-selection { color: var(--muted); font-size: 13px; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="col col-canvas">
+      <h1>Label Editor</h1>
+      <div class="toolbar">
+        <button class="btn" id="addTextBtn">+ Text</button>
+        <button class="btn btn-primary" id="saveBtn">Save Label</button>
+      </div>
+      <canvas id="canvas" width="600" height="600"></canvas>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="col col-side">
+      <div>
+        <h2>Label size (in)</h2>
+        <div class="grid2">
+          <div class="field-row"><label>Width</label><input type="number" id="labelWidth" step="0.01" min="0.1"></div>
+          <div class="field-row"><label>Height</label><input type="number" id="labelHeight" step="0.01" min="0.1"></div>
+        </div>
+      </div>
+
+      <div>
+        <h2>Elements (front to back = last printed on top)</h2>
+        <ul class="element-list" id="elementList"></ul>
+      </div>
+
+      <div id="properties">
+        <h2>Properties</h2>
+        <div class="no-selection" id="noSelection">Select an element to edit it.</div>
+        <div id="propsBody" class="hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var ADMIN_TOKEN = '<?= adminToken ?>';
+    var ALLOWED_FIELDS = <?!= allowedFieldsJson ?>;
+    var model = <?!= labelModelJson ?>;
+
+    var PX_PER_INCH = 220;
+    var selectedId = null;
+    var dragState = null; // { id, mode: 'move'|'resize', startX, startY, orig }
+
+    function uid(prefix) {
+      return prefix + Math.random().toString(36).slice(2, 9);
+    }
+
+    function findEl(id) {
+      for (var i = 0; i < model.elements.length; i++) if (model.elements[i].id === id) return model.elements[i];
+      return null;
+    }
+
+    function setStatus(text, kind) {
+      var el = document.getElementById('status');
+      el.textContent = text || '';
+      el.className = 'status' + (kind ? ' ' + kind : '');
+    }
+
+    // ── Canvas rendering (approximate preview — not pixel-accurate to the
+    // real DYMO printer engine; good enough to lay elements out sanely) ──
+
+    function displayText(el) {
+      if (!el.content) return '';
+      return el.content.map(function(run) {
+        return run.field !== undefined ? ('{{' + run.field + '}}') : (run.text || '');
+      }).join('');
+    }
+
+    function draw() {
+      var canvas = document.getElementById('canvas');
+      var w = Math.round(model.width * PX_PER_INCH);
+      var h = Math.round(model.height * PX_PER_INCH);
+      canvas.width = w; canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ddd7c4';
+      ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+
+      model.elements.forEach(function(el) {
+        var x = el.x * PX_PER_INCH, y = el.y * PX_PER_INCH;
+        var ew = el.width * PX_PER_INCH, eh = el.height * PX_PER_INCH;
+        ctx.save();
+        if (el.type === 'image') {
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = '#8a6d3b';
+          ctx.strokeRect(x, y, ew, eh);
+          ctx.fillStyle = '#8a6d3b';
+          ctx.font = '11px Nunito Sans, sans-serif';
+          ctx.fillText('Logo', x + 4, y + 14);
+        } else {
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#2d332c';
+          var weight = el.bold ? '800' : '400';
+          var style = el.italic ? 'italic' : 'normal';
+          ctx.font = style + ' ' + weight + ' ' + Math.round((el.fontSize || 10) * (PX_PER_INCH / 96)) + 'px ' + (el.fontName || 'Segoe UI') + ', sans-serif';
+          ctx.textBaseline = 'middle';
+          var align = el.align || 'Left';
+          ctx.textAlign = align.toLowerCase();
+          var tx = x;
+          if (align === 'Center') tx = x + ew / 2;
+          else if (align === 'Right') tx = x + ew;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, ew, eh);
+          ctx.clip();
+          ctx.fillText(displayText(el), tx, y + eh / 2);
+          ctx.restore();
+        }
+        if (el.id === selectedId) {
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#4a7c59';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, ew, eh);
+          ctx.fillStyle = '#4a7c59';
+          var hs = 7;
+          ctx.fillRect(x + ew - hs / 2, y + eh - hs / 2, hs, hs); // resize handle, bottom-right
+        }
+        ctx.restore();
+      });
+    }
+
+    // ── Hit testing / drag ──────────────────────────────────────────────
+
+    function elementAt(px, py) {
+      for (var i = model.elements.length - 1; i >= 0; i--) {
+        var el = model.elements[i];
+        var x = el.x * PX_PER_INCH, y = el.y * PX_PER_INCH;
+        var ew = el.width * PX_PER_INCH, eh = el.height * PX_PER_INCH;
+        if (px >= x && px <= x + ew && py >= y && py <= y + eh) return el;
+      }
+      return null;
+    }
+
+    function isOnResizeHandle(el, px, py) {
+      var x = el.x * PX_PER_INCH, y = el.y * PX_PER_INCH;
+      var ew = el.width * PX_PER_INCH, eh = el.height * PX_PER_INCH;
+      var hs = 9;
+      return px >= x + ew - hs && px <= x + ew + hs && py >= y + eh - hs && py <= y + eh + hs;
+    }
+
+    function canvasPoint(evt) {
+      var canvas = document.getElementById('canvas');
+      var rect = canvas.getBoundingClientRect();
+      return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+    }
+
+    document.getElementById('canvas').addEventListener('mousedown', function(evt) {
+      var p = canvasPoint(evt);
+      var el = selectedId && isOnResizeHandle(findEl(selectedId), p.x, p.y) ? findEl(selectedId) : elementAt(p.x, p.y);
+      if (!el) { selectedId = null; renderAll(); return; }
+      selectedId = el.id;
+      var onHandle = isOnResizeHandle(el, p.x, p.y);
+      dragState = {
+        id: el.id, mode: onHandle ? 'resize' : 'move',
+        startPx: p.x, startPy: p.y,
+        orig: { x: el.x, y: el.y, width: el.width, height: el.height }
+      };
+      renderAll();
+    });
+
+    window.addEventListener('mousemove', function(evt) {
+      if (!dragState) return;
+      var el = findEl(dragState.id);
+      if (!el) return;
+      var p = canvasPoint(evt);
+      var dx = (p.x - dragState.startPx) / PX_PER_INCH;
+      var dy = (p.y - dragState.startPy) / PX_PER_INCH;
+      if (dragState.mode === 'move') {
+        el.x = Math.max(0, dragState.orig.x + dx);
+        el.y = Math.max(0, dragState.orig.y + dy);
+      } else {
+        el.width = Math.max(0.05, dragState.orig.width + dx);
+        el.height = Math.max(0.05, dragState.orig.height + dy);
+      }
+      draw();
+      if (selectedId === el.id) refreshPropsInputsOnly();
+    });
+
+    window.addEventListener('mouseup', function() { dragState = null; });
+
+    // ── Element list ─────────────────────────────────────────────────────
+
+    function renderList() {
+      var list = document.getElementById('elementList');
+      list.innerHTML = '';
+      model.elements.forEach(function(el, i) {
+        var li = document.createElement('li');
+        li.className = 'element-row' + (el.id === selectedId ? ' selected' : '');
+        var name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = el.type + ': ' + el.id;
+        name.addEventListener('click', function() { selectedId = el.id; renderAll(); });
+        li.appendChild(name);
+
+        var up = document.createElement('button');
+        up.className = 'btn btn-sm'; up.textContent = '↑';
+        up.disabled = i === 0;
+        up.addEventListener('click', function() {
+          var tmp = model.elements[i - 1]; model.elements[i - 1] = model.elements[i]; model.elements[i] = tmp;
+          renderAll();
+        });
+        li.appendChild(up);
+
+        var down = document.createElement('button');
+        down.className = 'btn btn-sm'; down.textContent = '↓';
+        down.disabled = i === model.elements.length - 1;
+        down.addEventListener('click', function() {
+          var tmp = model.elements[i + 1]; model.elements[i + 1] = model.elements[i]; model.elements[i] = tmp;
+          renderAll();
+        });
+        li.appendChild(down);
+
+        var del = document.createElement('button');
+        del.className = 'btn btn-sm btn-danger'; del.textContent = '✕';
+        del.addEventListener('click', function() {
+          model.elements = model.elements.filter(function(e2) { return e2.id !== el.id; });
+          if (selectedId === el.id) selectedId = null;
+          renderAll();
+        });
+        li.appendChild(del);
+
+        list.appendChild(li);
+      });
+    }
+
+    // ── Properties panel ────────────────────────────────────────────────
+
+    function fieldRow(labelText, inputEl) {
+      var wrap = document.createElement('div');
+      wrap.className = 'field-row';
+      var label = document.createElement('label');
+      label.textContent = labelText;
+      wrap.appendChild(label);
+      wrap.appendChild(inputEl);
+      return wrap;
+    }
+
+    function numberInput(value, onChange) {
+      var input = document.createElement('input');
+      input.type = 'number'; input.step = '0.01'; input.value = value;
+      input.addEventListener('input', function() { onChange(parseFloat(input.value) || 0); });
+      return input;
+    }
+
+    function renderProps() {
+      var body = document.getElementById('propsBody');
+      var none = document.getElementById('noSelection');
+      var el = selectedId ? findEl(selectedId) : null;
+      if (!el) { body.classList.add('hidden'); none.classList.remove('hidden'); return; }
+      none.classList.add('hidden'); body.classList.remove('hidden');
+      body.innerHTML = '';
+
+      var geo = document.createElement('div');
+      geo.className = 'grid4';
+      ['x', 'y', 'width', 'height'].forEach(function(k) {
+        geo.appendChild(fieldRow(k, numberInput(el[k], function(v) { el[k] = v; draw(); })));
+      });
+      body.appendChild(geo);
+
+      if (el.type === 'text') {
+        var hr1 = document.createElement('hr'); body.appendChild(hr1);
+        var fontRow = document.createElement('div'); fontRow.className = 'grid2';
+        var nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.value = el.fontName || 'Segoe UI';
+        nameInput.addEventListener('input', function() { el.fontName = nameInput.value; draw(); });
+        fontRow.appendChild(fieldRow('Font', nameInput));
+        fontRow.appendChild(fieldRow('Size (pt)', numberInput(el.fontSize || 10, function(v) { el.fontSize = v; draw(); })));
+        body.appendChild(fontRow);
+
+        var styleRow = document.createElement('div'); styleRow.className = 'grid2';
+        var boldWrap = document.createElement('label'); boldWrap.className = 'checkbox-row';
+        var boldBox = document.createElement('input'); boldBox.type = 'checkbox'; boldBox.checked = !!el.bold;
+        boldBox.addEventListener('change', function() { el.bold = boldBox.checked; draw(); });
+        boldWrap.appendChild(boldBox); boldWrap.appendChild(document.createTextNode('Bold'));
+        styleRow.appendChild(boldWrap);
+        var italicWrap = document.createElement('label'); italicWrap.className = 'checkbox-row';
+        var italicBox = document.createElement('input'); italicBox.type = 'checkbox'; italicBox.checked = !!el.italic;
+        italicBox.addEventListener('change', function() { el.italic = italicBox.checked; draw(); });
+        italicWrap.appendChild(italicBox); italicWrap.appendChild(document.createTextNode('Italic'));
+        styleRow.appendChild(italicWrap);
+        body.appendChild(styleRow);
+
+        var alignSelect = document.createElement('select');
+        ['Left', 'Center', 'Right'].forEach(function(a) {
+          var opt = document.createElement('option'); opt.value = a; opt.textContent = a;
+          if ((el.align || 'Left') === a) opt.selected = true;
+          alignSelect.appendChild(opt);
+        });
+        alignSelect.addEventListener('change', function() { el.align = alignSelect.value; draw(); });
+        body.appendChild(fieldRow('Align', alignSelect));
+
+        var hr2 = document.createElement('hr'); body.appendChild(hr2);
+        var runsLabel = document.createElement('h2'); runsLabel.textContent = 'Content';
+        body.appendChild(runsLabel);
+        el.content.forEach(function(run, ri) {
+          var row = document.createElement('div'); row.className = 'run-row';
+          var typeSelect = document.createElement('select');
+          ['text', 'field'].forEach(function(t) {
+            var opt = document.createElement('option'); opt.value = t; opt.textContent = t === 'text' ? 'Literal' : 'Field';
+            if ((run.field !== undefined ? 'field' : 'text') === t) opt.selected = true;
+            typeSelect.appendChild(opt);
+          });
+          typeSelect.addEventListener('change', function() {
+            if (typeSelect.value === 'field') { delete run.text; run.field = ALLOWED_FIELDS[0]; }
+            else { delete run.field; run.text = ''; }
+            renderProps(); draw();
+          });
+          row.appendChild(typeSelect);
+
+          if (run.field !== undefined) {
+            var fieldSelect = document.createElement('select');
+            ALLOWED_FIELDS.forEach(function(f) {
+              var opt = document.createElement('option'); opt.value = f; opt.textContent = f;
+              if (run.field === f) opt.selected = true;
+              fieldSelect.appendChild(opt);
+            });
+            fieldSelect.addEventListener('change', function() { run.field = fieldSelect.value; draw(); });
+            row.appendChild(fieldSelect);
+          } else {
+            var textInput = document.createElement('input'); textInput.type = 'text'; textInput.value = run.text || '';
+            textInput.addEventListener('input', function() { run.text = textInput.value; draw(); });
+            row.appendChild(textInput);
+          }
+
+          var removeRun = document.createElement('button');
+          removeRun.className = 'btn btn-sm btn-danger'; removeRun.textContent = '✕';
+          removeRun.addEventListener('click', function() {
+            el.content.splice(ri, 1);
+            if (el.content.length === 0) el.content.push({ text: '' });
+            renderProps(); draw();
+          });
+          row.appendChild(removeRun);
+          body.appendChild(row);
+        });
+        var addRun = document.createElement('button');
+        addRun.className = 'btn btn-sm'; addRun.textContent = '+ Run'; addRun.style.marginTop = '4px';
+        addRun.addEventListener('click', function() { el.content.push({ text: '' }); renderProps(); draw(); });
+        body.appendChild(addRun);
+      }
+    }
+
+    function refreshPropsInputsOnly() {
+      // Cheap re-render is fine at this scale — keeps geometry inputs in sync while dragging.
+      renderProps();
+    }
+
+    function renderAll() {
+      draw();
+      renderList();
+      renderProps();
+    }
+
+    // ── Toolbar actions ──────────────────────────────────────────────────
+
+    document.getElementById('addTextBtn').addEventListener('click', function() {
+      var el = {
+        id: uid('text'), type: 'text', x: 0.2, y: 0.2, width: 1, height: 0.3,
+        fontName: 'Segoe UI', fontSize: 12, bold: false, italic: false, align: 'Left',
+        content: [{ text: 'New text' }]
+      };
+      model.elements.push(el);
+      selectedId = el.id;
+      renderAll();
+    });
+
+    document.getElementById('labelWidth').addEventListener('input', function(evt) {
+      model.width = parseFloat(evt.target.value) || model.width;
+      draw();
+    });
+    document.getElementById('labelHeight').addEventListener('input', function(evt) {
+      model.height = parseFloat(evt.target.value) || model.height;
+      draw();
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', function() {
+      setStatus('Saving…');
+      google.script.run
+        .withSuccessHandler(function(xml) {
+          setStatus('Saved — label XML is ' + xml.length + ' bytes.', 'ok');
+        })
+        .withFailureHandler(function(err) {
+          setStatus('Save failed: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .saveLabelModel(ADMIN_TOKEN, model);
+    });
+
+    // ── Init ─────────────────────────────────────────────────────────────
+
+    document.getElementById('labelWidth').value = model.width;
+    document.getElementById('labelHeight').value = model.height;
+    renderAll();
+  </script>
+</body>
+</html>
